@@ -14,10 +14,7 @@ class DioClient {
         baseUrl: AppConstants.apiBaseUrl,
         connectTimeout: const Duration(seconds: AppConstants.apiConnectTimeout),
         receiveTimeout: const Duration(seconds: AppConstants.apiReceiveTimeout),
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': '*/*'
-        },
+        headers: {'Content-Type': 'application/json', 'Accept': '*/*'},
       ),
     );
 
@@ -48,5 +45,13 @@ class DioClient {
 
   Future<Response> post(String path, {dynamic data}) async {
     return await _dio.post(path, data: data);
+  }
+
+  Future<Response> put(String path, {dynamic data}) async {
+    return await _dio.put(path, data: data);
+  }
+
+  Future<Response> delete(String path) async {
+    return await _dio.delete(path);
   }
 }

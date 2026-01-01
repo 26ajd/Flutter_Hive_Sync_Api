@@ -1,16 +1,21 @@
-# flutter_hive
+شرح مختصر عن تكامل التطبيق مع DummyJSON (API فقط)
 
-A new Flutter project.
+- Base URL: `https://dummyjson.com` (`lib/helpera/constants.dart`).
+- الموارد: `todos`.
 
-## Getting Started
+- Endpoints:
+  - GET `/todos`
+  - POST `/todos/add` (body: `todo`, `completed`, `userId`, `description`)
+  - PUT `/todos/{id}` (body: `todo`, `completed`, `description`)
+  - DELETE `/todos/{id}`
 
-This project is a starting point for a Flutter application.
+- ملاحظة مهمة: DummyJSON قد يعيد `id` عند POST لكن لا يضمن بقاء العنصر قابلاً للتعديل/الحذف لاحقاً — لذلك PUT/DELETE قد ترجع 404.
 
-A few resources to get you started if this is your first Flutter project:
+- سلوك التطبيق عند 404: يتم تطبيق التغيير محلياً في `Hive` كـfallback ويعرض تحذيراً.
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+- أمثلة سريعة (PowerShell):
+  - GET: `Invoke-RestMethod -Method Get -Uri 'https://dummyjson.com/todos'`
+  - POST: `Invoke-RestMethod -Method Post -Uri 'https://dummyjson.com/todos/add' -Body ('{"todo":"X","completed":false,"userId":1}')`
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+- إذا تريّد CRUD ثابتة: استخدم `json-server` محليًا وغيّر `apiBaseUrl` إلى `http://localhost:3000`.
+

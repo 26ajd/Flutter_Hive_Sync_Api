@@ -11,6 +11,7 @@ import 'helpera/translations.dart';
 import 'helpera/routes.dart';
 import 'helpera/app_pages.dart';
 import 'helpera/constants.dart';
+import 'services/api/todo_api.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -23,6 +24,21 @@ void main() async {
   await Hive.openBox<Task>(AppConstants.boxTasks);
   await Hive.openBox<Category>(AppConstants.boxCategories);
   await Hive.openBox(AppConstants.boxSettings);
+
+  // Sync todos from DummyJSON on startup
+  try {
+    final todoApi = TodoApi();
+    final remoteTodos = await todoApi.fetchTodos(limit: 100);
+    final tasksBox = Hive.box<Task>(AppConstants.boxTasks);
+    // Replace local tasks with remote ones (simple sync)
+    await tasksBox.clear();
+    for (final t in remoteTodos) {
+      tasksBox.put(t.id, t);
+    }
+    print('Synced ${remoteTodos.length} todos from DummyJSON');
+  } catch (e) {
+    print('Failed to sync todos: $e');
+  }
 
   runApp(const MyApp());
 }
