@@ -16,23 +16,41 @@ class CategoryAdapter extends TypeAdapter<Category> {
     final fields = <int, dynamic>{
       for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
     };
+    // Backwards-compatible reading: older Hive boxes may not contain the
+    // sync metadata fields. Use sensible defaults when missing.
+    final id = fields[0] as String;
+    final name = fields[1] as String;
+    final colorValue = fields[2] as int;
+    final isSynced = (fields[3] as bool?) ?? true;
+    final syncAction = (fields[4] as String?) ?? '';
+    final updatedAt = (fields[5] as DateTime?) ?? DateTime.now();
+
     return Category(
-      id: fields[0] as String,
-      name: fields[1] as String,
-      colorValue: fields[2] as int,
-    );
+      id: id,
+      name: name,
+      colorValue: colorValue,
+    )
+      ..isSynced = isSynced
+      ..syncAction = syncAction
+      ..updatedAt = updatedAt;
   }
 
   @override
   void write(BinaryWriter writer, Category obj) {
     writer
-      ..writeByte(3)
+      ..writeByte(6)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
       ..write(obj.name)
       ..writeByte(2)
-      ..write(obj.colorValue);
+      ..write(obj.colorValue)
+      ..writeByte(3)
+      ..write(obj.isSynced)
+      ..writeByte(4)
+      ..write(obj.syncAction)
+      ..writeByte(5)
+      ..write(obj.updatedAt);
   }
 
   @override

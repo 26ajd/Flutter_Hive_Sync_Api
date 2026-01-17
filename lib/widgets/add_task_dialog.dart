@@ -116,15 +116,10 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
                       setState(() => _selectedCategoryId = null);
                       await Future.delayed(const Duration(milliseconds: 200));
                       if (context.mounted) {
-                        Get.dialog(
-                          AddCategoryDialog(
-                            onCategoryAdded: (newId) {
-                              setState(() {
-                                _selectedCategoryId = newId;
-                              });
-                            },
-                          ),
-                        );
+                        final result = await Get.dialog(AddCategoryDialog());
+                        if (result != null && result is String) {
+                          setState(() => _selectedCategoryId = result);
+                        }
                       }
                     } else {
                       setState(() => _selectedCategoryId = value);
@@ -142,7 +137,7 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
           child: Text('cancel'.tr),
         ),
         ElevatedButton(
-          onPressed: () {
+          onPressed: () async {
             if (_formKey.currentState!.validate()) {
               final newTask = Task(
                 id: widget.task?.id ??
@@ -154,11 +149,27 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
                 createdAt: widget.task?.createdAt ?? DateTime.now(),
               );
 
-              if (isEdit) {
-                taskController.updateTask(newTask);
-              } else {
-                taskController.addTask(newTask);
+              try {
+                if (isEdit) {
+                  await taskController.updateTask(newTask);
+                } else {
+
+                  if (_selectedCategoryId != null &&
+                      _selectedCategoryId!.isEmpty) {
+
+                    _selectedCategoryId = null;
+                  }
+                  await taskController.addTask(newTask);
+                }
+              } catch (e) {
+                Get.log('AddTaskDialog: failed to save task error=$e');
+
               }
+
+
+              await Future.delayed(const Duration(milliseconds: 500));
+              
+
               Get.back();
             }
           },

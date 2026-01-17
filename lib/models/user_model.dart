@@ -18,14 +18,18 @@ class UserModel {
   });
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
+    final idVal = json['id'] ?? json['userId'] ?? 0;
+    final emailVal = (json['email'] ?? json['username'] ?? '').toString();
+    final usernameVal =
+        (json['username'] ?? emailVal.split('@').first).toString();
     return UserModel(
-      id: json['id'],
-      username: json['username'],
-      email: json['email'],
-      firstName: json['firstName'],
-      lastName: json['lastName'],
-      gender: json['gender'],
-      image: json['image'],
+      id: idVal is int ? idVal : int.tryParse(idVal.toString()) ?? 0,
+      username: usernameVal,
+      email: emailVal,
+      firstName: (json['firstName'] ?? json['first_name'] ?? '').toString(),
+      lastName: (json['lastName'] ?? json['last_name'] ?? '').toString(),
+      gender: (json['gender'] ?? '').toString(),
+      image: (json['image'] ?? json['avatar'] ?? '').toString(),
     );
   }
 
@@ -41,5 +45,5 @@ class UserModel {
     };
   }
 
-  String get fullName => '$firstName $lastName';
+  String get fullName => '$firstName $lastName'.trim();
 }

@@ -50,33 +50,49 @@ class _AddCategoryDialogState extends State<AddCategoryDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Get.back(),
+          onPressed: () => Get.back(result: null),
           child: Text('cancel'.tr),
         ),
         ElevatedButton(
-          onPressed: () {
+          onPressed: () async {
             if (_formKey.currentState!.validate()) {
               final controller = Get.find<CategoryController>();
+              final isEditing = widget.category != null;
+              String? resultId;
 
-              if (isEditing) {
-                // Update
-                final updatedCategory = widget.category!;
-                updatedCategory.name = _nameController.text.trim();
-                updatedCategory.save();
-                controller.update(); // Refresh UI
-              } else {
-                // Add
-                final newCategory = Category(
-                  id: DateTime.now().millisecondsSinceEpoch.toString(),
-                  name: _nameController.text.trim(),
-                  colorValue: categoryColors[
-                          DateTime.now().second % categoryColors.length]
-                      .value,
-                );
-                controller.addCategory(newCategory);
-                widget.onCategoryAdded?.call(newCategory.id);
+              try {
+                if (isEditing) {
+
+                  final updatedCategory = widget.category!;
+                  updatedCategory.name = _nameController.text.trim();
+                  controller.updateCategory(updatedCategory);
+                  resultId = updatedCategory.id;
+                  Get.log(
+                      'AddCategoryDialog: updated category id=${updatedCategory.id}');
+                } else {
+
+                  final newCategory = Category(
+                    id: DateTime.now().millisecondsSinceEpoch.toString(),
+                    name: _nameController.text.trim(),
+                    colorValue: categoryColors[
+                            DateTime.now().second % categoryColors.length]
+                        .value,
+                  );
+                  resultId = await controller.addCategory(newCategory);
+                  widget.onCategoryAdded?.call(resultId);
+                  Get.log('AddCategoryDialog: added category id=$resultId');
+                }
+              } catch (e) {
+                Get.log(
+                    'AddCategoryDialog: failed to save category error=$e');
+
               }
-              Get.back();
+
+
+              await Future.delayed(const Duration(milliseconds: 500));
+              
+
+              Get.back(result: resultId);
             }
           },
           child: Text('save'.tr),

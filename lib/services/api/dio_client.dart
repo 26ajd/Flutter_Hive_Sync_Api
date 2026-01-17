@@ -1,4 +1,7 @@
+import 'dart:io' show Platform;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:dio/dio.dart';
+import 'package:get_storage/get_storage.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import '../../helpera/constants.dart';
 
@@ -9,20 +12,34 @@ class DioClient {
     return _instance;
   }
   DioClient._internal() {
+
+    final host =
+        kIsWeb ? 'localhost' : (Platform.isAndroid ? '10.0.2.2' : 'localhost');
+    final baseUrl = 'http://$host:3000';
+
     _dio = Dio(
       BaseOptions(
-        baseUrl: AppConstants.apiBaseUrl,
+        baseUrl: baseUrl,
         connectTimeout: const Duration(seconds: AppConstants.apiConnectTimeout),
         receiveTimeout: const Duration(seconds: AppConstants.apiReceiveTimeout),
         headers: {'Content-Type': 'application/json', 'Accept': '*/*'},
       ),
     );
 
+
+    _dio.interceptors.add(LogInterceptor(
+        requestBody: true, responseBody: true, requestHeader: true));
+
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) {
-          final settingsBox = Hive.box(AppConstants.boxSettings);
-          final token = settingsBox.get(AppConstants.keyToken);
+
+          final storage = GetStorage();
+          var token = storage.read(AppConstants.keyToken) as String?;
+          if (token == null) {
+            final settingsBox = Hive.box(AppConstants.boxSettings);
+            token = settingsBox.get(AppConstants.keyToken) as String?;
+          }
           if (token != null) {
             options.headers['Authorization'] = 'Bearer $token';
           }

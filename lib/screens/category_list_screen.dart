@@ -52,23 +52,23 @@ class CategoryListScreen extends StatelessWidget {
                   ),
                   title: Text(category.name),
                   subtitle: Text('$taskCount ${'tasks'.tr}'),
-                  trailing: PopupMenuButton(
-                    itemBuilder: (context) => [
-                      PopupMenuItem(
-                        child: Text('edit'.tr),
-                        onTap: () => Future.delayed(
-                          const Duration(milliseconds: 100),
-                          () =>
-                              Get.dialog(AddCategoryDialog(category: category)),
-                        ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: 'edit'.tr,
+                        icon: const Icon(Icons.edit),
+                        onPressed: () async {
+                          // Await dialog result; controller will perform update and snackbar
+                          await Get.dialog(
+                              AddCategoryDialog(category: category));
+                        },
                       ),
-                      PopupMenuItem(
-                        child: Text('delete'.tr,
-                            style: const TextStyle(color: AppColors.error)),
-                        onTap: () => Future.delayed(
-                          const Duration(milliseconds: 100),
-                          () => _deleteCategory(category.id),
-                        ),
+                      IconButton(
+                        tooltip: 'delete'.tr,
+                        icon: const Icon(Icons.delete, color: AppColors.error),
+                        onPressed: () async =>
+                            await _deleteCategory(category.id),
                       ),
                     ],
                   ),
@@ -79,36 +79,49 @@ class CategoryListScreen extends StatelessWidget {
         },
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () => Get.dialog(const AddCategoryDialog()),
+        onPressed: () async {
+          final result = await Get.dialog(AddCategoryDialog());
+          if (result != null) {
+            Get.log('CategoryListScreen: added category id=$result');
+          }
+        },
         child: const Icon(Icons.add),
       ),
     );
   }
 
-  void _deleteCategory(String id) {
-    Get.dialog(
-      AlertDialog(
-        title: Text('delete'.tr),
-        content: Text('delete_confirm'.tr),
-        actions: [
-          TextButton(onPressed: () => Get.back(), child: Text('cancel'.tr)),
-          TextButton(
-            onPressed: () {
-              final taskController = Get.find<TaskController>();
-              for (var task in taskController.tasks) {
-                if (task.categoryId == id) {
-                  task.categoryId = null;
-                  task.save();
-                }
-              }
-              Get.find<CategoryController>().deleteCategory(id);
-              Get.back();
-            },
-            child: Text('delete'.tr,
-                style: const TextStyle(color: AppColors.error)),
+  Future<void> _deleteCategory(String id) async {
+    final confirmed = await Get.dialog<bool>(
+          AlertDialog(
+            title: Text('delete'.tr),
+            content: Text('delete_confirm'.tr),
+            actions: [
+              TextButton(
+                  onPressed: () => Get.back(result: false),
+                  child: Text('cancel'.tr)),
+              TextButton(
+                onPressed: () => Get.back(result: true),
+                child: Text('delete'.tr,
+                    style: const TextStyle(color: AppColors.error)),
+              ),
+            ],
           ),
-        ],
-      ),
-    );
+        ) ??
+        false;
+
+    if (!confirmed) return;
+
+    final taskController = Get.find<TaskController>();
+    for (var task in taskController.tasks) {
+      if (task.categoryId == id) {
+        task.categoryId = null;
+        task.isSynced = false;
+        task.syncAction = 'update';
+        task.updatedAt = DateTime.now();
+        task.save();
+      }
+    }
+    // Delete category via controller (handles local-first + sync + snackbar)
+    Get.find<CategoryController>().deleteCategory(id);
   }
 }

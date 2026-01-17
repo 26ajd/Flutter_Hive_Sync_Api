@@ -11,10 +11,14 @@ import 'helpera/translations.dart';
 import 'helpera/routes.dart';
 import 'helpera/app_pages.dart';
 import 'helpera/constants.dart';
-import 'services/api/todo_api.dart';
+import 'controllers/task_controller.dart';
+import 'controllers/category_controller.dart';
+import 'services/sync_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Optional: call GetStorage.init() on platforms that require explicit initialization.
 
   await Hive.initFlutter();
 
@@ -25,19 +29,43 @@ void main() async {
   await Hive.openBox<Category>(AppConstants.boxCategories);
   await Hive.openBox(AppConstants.boxSettings);
 
-  // Sync todos from DummyJSON on startup
+  // Start SyncService (listens for connectivity and performs background sync)
+  // Registered here so controllers can call Get.find<SyncService>() safely.
+  // Register the SyncService so it starts listening to connectivity and can be
+  // used by controllers. Keep synchronous registration simple.
+  Get.put(SyncService());
+
+  // Register controllers globally so they are available for SyncService and initial sync
+  final taskController = Get.put(TaskController());
+  Get.put(CategoryController());
+
+  // Sync todos from json-server on startup (merge-only; do not overwrite local unsynced data)
   try {
-    final todoApi = TodoApi();
-    final remoteTodos = await todoApi.fetchTodos(limit: 100);
+    final remoteTodos = await taskController.fetchTodosApi(limit: 100);
+
     final tasksBox = Hive.box<Task>(AppConstants.boxTasks);
-    // Replace local tasks with remote ones (simple sync)
-    await tasksBox.clear();
+    // Merge remote todos into local store without overwriting local changes
     for (final t in remoteTodos) {
-      tasksBox.put(t.id, t);
+      final local = tasksBox.get(t.id);
+      if (local == null) {
+        // remote-only item: save as synced (originated remotely)
+        t.isSynced = true;
+        t.syncAction = '';
+        t.updatedAt = DateTime.now();
+        tasksBox.put(t.id, t);
+      } else {
+        // don't overwrite local unsynced changes
+        if (local.isSynced) {
+          t.isSynced = true;
+          t.syncAction = '';
+          t.updatedAt = DateTime.now();
+          tasksBox.put(t.id, t);
+        }
+      }
     }
-    print('Synced ${remoteTodos.length} todos from DummyJSON');
+    Get.log('Synced ${remoteTodos.length} todos from json-server');
   } catch (e) {
-    print('Failed to sync todos: $e');
+    Get.log('Failed to sync todos: $e');
   }
 
   runApp(const MyApp());

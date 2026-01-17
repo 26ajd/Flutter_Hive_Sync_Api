@@ -15,7 +15,7 @@ class AppThemes {
     useMaterial3: true,
     brightness: Brightness.dark,
     colorScheme: ColorScheme.fromSeed(
-      seedColor: Colors.deepPurple,
+      seedColor: const Color.fromARGB(255, 46, 4, 119),
       brightness: Brightness.dark,
     ),
     appBarTheme: const AppBarTheme(centerTitle: true),
@@ -23,7 +23,7 @@ class AppThemes {
 }
 
 class AppColors {
-  static const primary = Colors.deepPurple;
+  static const primary = Color.fromARGB(255, 43, 11, 97);
   static const white = Colors.white;
   static const transparent = Colors.transparent;
 

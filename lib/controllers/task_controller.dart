@@ -1,11 +1,17 @@
 import 'package:get/get.dart';
-import 'package:dio/dio.dart';
 import 'package:hive/hive.dart';
+import 'dart:convert';
+import 'dart:developer';
+import 'package:dio/dio.dart';
 import '../models/task.dart';
 import '../helpera/constants.dart';
-import '../services/api/todo_api.dart';
+import '../helpera/themes.dart';
+import '../services/sync_service.dart';
+import '../services/api/dio_client.dart';
 
 class TaskController extends GetxController {
+  final DioClient _client = DioClient();
+  final bool debug = true; // or pass via constructor if needed
   late Box<Task> taskBox;
   String? selectedCategoryId;
 
@@ -30,84 +36,79 @@ class TaskController extends GetxController {
       filteredTasks.where((t) => !t.isCompleted).toList();
 
   Future<void> addTask(Task task) async {
-    await _addRemoteAndLocal(task);
+
+    try {
+      task.isSynced = false;
+      task.syncAction = 'insert';
+      task.updatedAt = DateTime.now();
+      taskBox.put(task.id, task);
+      update();
+      Get.log(
+          'TaskController: saved task id=${task.id} title=${task.title} category=${task.categoryId}');
+      Get.snackbar('Success', 'Task saved locally',
+          snackPosition: SnackPosition.BOTTOM,
+          backgroundColor: AppColors.successContainer,
+          colorText: AppColors.success);
+
+      Get.find<SyncService>().triggerSync();
+    } catch (e) {
+      Get.log('TaskController: failed to save task id=${task.id} error=$e');
+      Get.snackbar('Error', 'Failed to save task: ${e.toString()}',
+          snackPosition: SnackPosition.BOTTOM,
+          backgroundColor: AppColors.errorContainer,
+          colorText: AppColors.error);
+      rethrow;
+    }
   }
 
   Future<void> updateTask(Task task) async {
-    await _updateRemoteAndLocal(task);
+    try {
+
+      task.isSynced = false;
+      task.syncAction = 'update';
+      task.updatedAt = DateTime.now();
+      task.save();
+      update();
+      Get.log('TaskController: updated task id=${task.id}');
+      Get.snackbar('Success', 'Task updated locally',
+          snackPosition: SnackPosition.BOTTOM,
+          backgroundColor: AppColors.successContainer,
+          colorText: AppColors.success);
+      Get.find<SyncService>().triggerSync();
+    } catch (e) {
+      Get.log('TaskController: failed to update task id=${task.id} error=$e');
+      Get.snackbar('Error', 'Failed to update task: ${e.toString()}',
+          snackPosition: SnackPosition.BOTTOM,
+          backgroundColor: AppColors.errorContainer,
+          colorText: AppColors.error);
+      rethrow;
+    }
   }
 
   Future<void> deleteTask(String id) async {
-    await _deleteRemoteAndLocal(id);
-  }
-
-  final TodoApi _api = TodoApi(debug: true);
-
-  Future<void> _addRemoteAndLocal(Task task) async {
     try {
-      print(
-          'TaskController: addTask request -> id=${task.id} title=${task.title} completed=${task.isCompleted} description=${task.description}');
-      final created = await _api.addTask(task);
-      print(
-          'TaskController: addTask response -> id=${created.id} title=${created.title} completed=${created.isCompleted}');
-      taskBox.put(created.id, created);
-      update();
-      Get.snackbar('Success', 'Task added',
-          snackPosition: SnackPosition.BOTTOM);
-    } catch (e) {
-      print('TaskController: addTask error -> $e');
-      Get.snackbar('Error', 'Failed to add task',
-          snackPosition: SnackPosition.BOTTOM);
-    }
-  }
 
-  Future<void> _updateRemoteAndLocal(Task task) async {
-    try {
-      print(
-          'TaskController: updateTask request -> id=${task.id} title=${task.title} completed=${task.isCompleted} description=${task.description}');
-      final updated = await _api.updateTask(task);
-      print(
-          'TaskController: updateTask response -> id=${updated.id} title=${updated.title} completed=${updated.isCompleted}');
-      taskBox.put(updated.id, updated);
-      update();
-      Get.snackbar('Success', 'Task updated',
-          snackPosition: SnackPosition.BOTTOM);
-    } catch (e) {
-      print('TaskController: updateTask error -> $e');
-      if (e is DioException && e.response?.statusCode == 404) {
-        // Remote resource not found — apply local update as fallback
-        taskBox.put(task.id, task);
+      final task = taskBox.get(id);
+      if (task != null) {
+        task.isSynced = false;
+        task.syncAction = 'delete';
+        task.updatedAt = DateTime.now();
+        task.save();
         update();
-        Get.snackbar('Warning', 'Remote not found; updated locally',
-            snackPosition: SnackPosition.BOTTOM);
-      } else {
-        Get.snackbar('Error', 'Failed to update task',
-            snackPosition: SnackPosition.BOTTOM);
+        Get.log('TaskController: marked task id=$id for deletion');
+        Get.snackbar('Success', 'Task marked for deletion',
+            snackPosition: SnackPosition.BOTTOM,
+            backgroundColor: AppColors.successContainer,
+            colorText: AppColors.success);
+        Get.find<SyncService>().triggerSync();
       }
-    }
-  }
-
-  Future<void> _deleteRemoteAndLocal(String id) async {
-    try {
-      print('TaskController: deleteTask request -> id=$id');
-      await _api.deleteTask(id);
-      print('TaskController: deleteTask response -> id=$id deleted');
-      taskBox.delete(id);
-      update();
-      Get.snackbar('Success', 'Task deleted',
-          snackPosition: SnackPosition.BOTTOM);
     } catch (e) {
-      print('TaskController: deleteTask error -> $e');
-      if (e is DioException && e.response?.statusCode == 404) {
-        // Remote resource not found — delete locally as fallback
-        taskBox.delete(id);
-        update();
-        Get.snackbar('Warning', 'Remote not found; deleted locally',
-            snackPosition: SnackPosition.BOTTOM);
-      } else {
-        Get.snackbar('Error', 'Failed to delete task',
-            snackPosition: SnackPosition.BOTTOM);
-      }
+      Get.log('TaskController: failed to delete task id=$id error=$e');
+      Get.snackbar('Error', 'Failed to delete task: ${e.toString()}',
+          snackPosition: SnackPosition.BOTTOM,
+          backgroundColor: AppColors.errorContainer,
+          colorText: AppColors.error);
+      rethrow;
     }
   }
 
@@ -115,9 +116,21 @@ class TaskController extends GetxController {
     final task = taskBox.get(id);
     if (task != null) {
       task.isCompleted = !task.isCompleted;
+
+      task.isSynced = false;
+      task.syncAction = 'update';
+      task.updatedAt = DateTime.now();
       task.save();
       update();
+      Get.log(
+          'TaskController: toggled complete for task id=$id isCompleted=${task.isCompleted}');
+      Get.find<SyncService>().triggerSync();
     }
+  }
+
+
+  Future<void> sync() async {
+    await Get.find<SyncService>().syncTasks();
   }
 
   void setFilter(String? categoryId) {
@@ -126,4 +139,61 @@ class TaskController extends GetxController {
   }
 
   Task? getTask(String id) => taskBox.get(id);
+
+  // -------------------- API Methods --------------------
+  Future<List<Task>> fetchTodosApi({int limit = 30, int skip = 0}) async {
+    const path = '/orders';
+    if (debug) log('TaskController.Api: GET $path');
+    final resp = await _client.get(path);
+    if (debug) log('TaskController.Api: GET $path responseStatus=${resp.statusCode}');
+    final data = resp.data;
+    if (data == null || data is! List) return [];
+    final todos = <Task>[];
+    for (final item in data) {
+      todos.add(_fromJson(item));
+    }
+    return todos;
+  }
+
+  Future<Task> addTaskApi(Task task) async {
+    const path = '/orders';
+    final body = task.toApiJson();
+    if (debug) log('TaskController.Api: POST $path body=${jsonEncode(body)}');
+    final resp = await _client.post(path, data: body);
+    if (debug) log('TaskController.Api: POST $path responseStatus=${resp.statusCode}');
+    if (resp.statusCode == 201 || resp.statusCode == 200) {
+      return _fromJson(resp.data);
+    }
+    throw Exception('Failed to create task: status=${resp.statusCode}');
+  }
+
+  Future<Task> updateTaskApi(Task task) async {
+    final idNum = int.tryParse(task.id) ?? 0;
+    final path = '/orders/$idNum';
+    final body = task.toApiJson();
+    if (debug) log('TaskController.Api: PUT $path body=${jsonEncode(body)}');
+    final resp = await _client.put(path, data: body);
+    if (debug) log('TaskController.Api: PUT $path responseStatus=${resp.statusCode}');
+    if (resp.statusCode == 200) {
+      return _fromJson(resp.data);
+    }
+    throw Exception(
+        'Failed to update task id=$idNum status=${resp.statusCode}');
+  }
+
+  Future<void> deleteTaskApi(String id) async {
+    final idNum = int.tryParse(id) ?? 0;
+    final path = '/orders/$idNum';
+    if (debug) log('TaskController.Api: DELETE $path');
+    final resp = await _client.delete(path);
+    if (debug) log('TaskController.Api: DELETE $path responseStatus=${resp.statusCode}');
+    if (resp.statusCode != 200 && resp.statusCode != 204) {
+      throw Exception(
+          'Failed to delete task id=$idNum status=${resp.statusCode}');
+    }
+  }
+
+  Task _fromJson(dynamic json) {
+    return Task.fromJson(json as Map<String, dynamic>);
+  }
 }

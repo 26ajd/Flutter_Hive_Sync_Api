@@ -1,21 +1,102 @@
-شرح مختصر عن تكامل التطبيق مع DummyJSON (API فقط)
+# Flutter Hive Sync Project
 
-- Base URL: `https://dummyjson.com` (`lib/helpera/constants.dart`).
-- الموارد: `todos`.
+هذا المشروع هو تطبيق لإدارة المهام (Todo App) تم تطويره باستخدام **Flutter**، ويتميز بآلية **Offline-First Architecture** المتقدمة التي تضمن عمل التطبيق بكفاءة تامة سواء بوجود اتصال إنترنت أو عدمه، مع مزامنة تلقائية للبيانات في الخلفية.
 
-- Endpoints:
-  - GET `/todos`
-  - POST `/todos/add` (body: `todo`, `completed`, `userId`, `description`)
-  - PUT `/todos/{id}` (body: `todo`, `completed`, `description`)
-  - DELETE `/todos/{id}`
+---
 
-- ملاحظة مهمة: DummyJSON قد يعيد `id` عند POST لكن لا يضمن بقاء العنصر قابلاً للتعديل/الحذف لاحقاً — لذلك PUT/DELETE قد ترجع 404.
+## 🌟 المميزات الرئيسية (Key Features)
 
-- سلوك التطبيق عند 404: يتم تطبيق التغيير محلياً في `Hive` كـfallback ويعرض تحذيراً.
+### 1. Offline-First Architecture (العمل دون اتصال)
+- يستخدم التطبيق قاعدة بيانات محلية **Hive NoSQL Database** لتخزين البيانات.
+- جميع عمليات الإضافة والتعديل والحذف (CRUD) تتم محلياً **بسرعة لحظية** دون انتظار استجابة السيرفر.
+- يضمن تجربة مستخدم (UX) فائقة السرعة والسلاسة.
 
-- أمثلة سريعة (PowerShell):
-  - GET: `Invoke-RestMethod -Method Get -Uri 'https://dummyjson.com/todos'`
-  - POST: `Invoke-RestMethod -Method Post -Uri 'https://dummyjson.com/todos/add' -Body ('{"todo":"X","completed":false,"userId":1}')`
+### 2. Background Synchronization (المزامنة الخلفية)
+- يحتوي التطبيق على خدمة ذكية `SyncService` تعمل في الخلفية.
+- **تراقب حالة الشبكة**: بمجرد عودة الاتصال بالإنترنت، تقوم الخدمة تلقائياً برفع البيانات الجديدة والمعدلة إلى السيرفر.
+- **التوافق الذكي**: يتم تحديث الحالة المحلية (`isSynced`) عند نجاح الرفع، مما يمنع تكرار الإرسال.
 
-- إذا تريّد CRUD ثابتة: استخدم `json-server` محليًا وغيّر `apiBaseUrl` إلى `http://localhost:3000`.
+### 3. REST API Integration
+- يتصل التطبيق بـ Backend مبني على `json-server` و `json-server-auth`.
+- المصادقة (Authentication) باستخدام **JWT Tokens**.
+- هيكلية منظمة للـ API داخل الـ Controllers (`TaskController`, `CategoryController`) لسهولة الصيانة.
 
+---
+
+## 🛠️ تفاصيل المعمارية (Architecture Details)
+
+### الطبقات (Layers)
+- **Local Database**: `Hive` (تخزن المهام والتصنيفات وحالة المزامنة).
+- **Backend API**: `json-server` (محاكاة REST API كامل).
+- **Controllers**: تحتوي على منطق العمل (Business Logic) والاتصال بالـ API.
+- **Services**: `SyncService` لإدارة عملية الربط بين المحلي والسيرفر.
+
+### ملفات الـ Backend (Server Files)
+هذا المشروع يأتي مع سيرفر محلي مدمج (`Local API`) لتسهيل عملية التطوير والاختبار. إليك وظيفة كل ملف:
+
+1.  **`server.js`**:
+    - هو نقطة الدخول (Entry Point) للسيرفر.
+    - يقوم بدمج `json-server` مع `json-server-auth` لتوفير نظام تسجيل دخول وحماية للبيانات.
+    - يقوم بتشغيل السيرفر على المنفذ `3000`.
+
+2.  **`db.json`**:
+    - يمثل **قاعدة البيانات** للسيرفر.
+    - هو ملف نصي بسيط (JSON) يتم تخزين جميع المستخدمين (`users`) والمهام (`orders`) والتصنيفات (`categories`) بداخله.
+    - أي تعديل من التطبيق يتم تحديثه في هذا الملف فوراً.
+
+3.  **`package.json`**:
+    - ملف تكوين مشروع الـ `Node.js`.
+    - يحتوي على أوامر التشغيل (Scripts) مثل `npm run api`.
+    - يحدد المكتبات المطلوبة (`dependencies`) مثل `json-server` التي يحتاجها السيرفر للعمل.
+
+4.  **`package-lock.json`**:
+    - ملف يتم إنشاؤه تلقائياً لضمان تثبيت نفس نسخ المكتبات تماماً عند كل تشغيل، لضمان استقرار السيرفر.
+
+### دورة حياة البيانات (Data Flow)
+1. **User Action**: المستخدم يضيف مهمة جديدة.
+2. **Local Commit**: يتم حفظ المهمة في Hive مع `isSynced: false` ونوع العملية `syncAction: 'insert'`.
+3. **Queueing**: المهمة تنتظر في "طابور" المزامنة.
+4. **Connectivity Check**: `SyncService` يكتشف وجود إنترنت.
+5. **Push to Server**: يتم استدعاء `addTaskApi` لرفع البيانات.
+6. **Update State**: بعد نجاح الرفع، يتم تحديث حالة المهمة محلياً إلى `isSynced: true`.
+
+---
+
+## 🚀 طريقة التشغيل (Setup Guide)
+
+### 1. تشغيل السيرفر (Backend)
+المشروع يتطلب تشغيل السيرفر المحلي أولاً:
+```bash
+# تثبيت المكتبات (مرة واحدة)
+npm install
+
+# تشغيل السيرفر
+npm run api
+```
+السيرفر سيعمل على العنوان: `http://localhost:3000`
+
+### 2. تشغيل التطبيق (Mobile App)
+```bash
+flutter run
+```
+*ملاحظة: التطبيق مهيأ للاتصال بـ `10.0.2.2` لمحاكي الـ Anroid، أو `localhost` للمتصفح.*
+
+---
+
+## 📡 API Endpoints
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/login` | تسجيل الدخول والحصول على Token |
+| POST | `/register` | إنشاء حساب جديد |
+| GET | `/orders` | جلب جميع المهام |
+| POST | `/orders` | إضافة مهمة جديدة |
+| PUT | `/orders/:id` | تعديل مهمة |
+| DELETE | `/orders/:id` | حذف مهمة |
+| GET | `/categories` | جلب التصنيفات |
+
+---
+
+## 🧪 ملاحظات للمناقشة
+- تم تفضيل عدم استخدام **Repository Pattern** لتبسيط الكود والتركيز على مفهوم المزامنة، ولأن `GetX Controllers` تقوم بهذا الدور بكفاءة في هذا النطاق.
+- التطبيق يعالج **أخطاء المصادقة (401)** تلقائياً بتوجيه المستخدم لشاشة الدخول.
